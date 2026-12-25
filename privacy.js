@@ -98,7 +98,7 @@
   const notice = document.createElement('aside');
   notice.id = 'cookie-notice'; notice.hidden = true;
   notice.setAttribute('aria-labelledby','cookie-title');
-  notice.innerHTML = '<div><h2 id="cookie-title" tabindex="-1">Optional analytics</h2><p>Help me understand which projects visitors find useful. Google Analytics measures traffic, engagement and general geographic and device information. No advertising. <a href="privacy.html">Privacy policy</a></p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-accept">Allow analytics</button><button type="button" id="cookie-reject">Decline analytics</button></div>';
+  notice.innerHTML = '<div><h2 id="cookie-title" tabindex="-1">Optional analytics</h2><p>Optional Google Analytics cookies help me understand website traffic, project engagement and visitor trends. No advertising. See our <a href="privacy.html">Privacy Policy</a> for details about the information collected.</p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-accept">Allow analytics</button><button type="button" id="cookie-reject">Decline analytics</button></div>';
   document.body.appendChild(notice);
   const accept = notice.querySelector('#cookie-accept');
   const reject = notice.querySelector('#cookie-reject');
