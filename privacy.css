@@ -1,0 +1,15 @@
+
+/* Privacy controls — shared by the portfolio and privacy policy. */
+.privacy-links{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:13px;margin-top:6px}
+.privacy-links button,.privacy-inline-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:0}
+.privacy-inline-button{color:#a83d1e;font-weight:700}
+#cookie-notice{position:fixed;z-index:20;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(780px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:#fff;color:#182c43;border:1px solid #dce2e8;border-top:3px solid #e84a27;border-radius:8px;padding:17px 20px;box-shadow:0 6px 30px #142d4926;display:flex;gap:24px;align-items:center;justify-content:space-between}
+#cookie-notice[hidden]{display:none!important}
+#cookie-notice h2{font-size:16px;margin:0 0 4px;letter-spacing:-.015em}
+#cookie-notice p{font-size:13px;line-height:1.5;margin:0;color:#526174}
+#cookie-notice a{color:#a83d1e;text-decoration:underline;text-underline-offset:3px;font-weight:650}
+#cookie-notice .cookie-actions{display:flex;flex-shrink:0;gap:10px;align-items:center}
+#cookie-notice button{font:650 14px/1.4 system-ui,sans-serif;border:1px solid #142d49;background:#142d49;color:#fff;padding:9px 15px;border-radius:5px;cursor:pointer;white-space:nowrap}
+#cookie-notice button:hover{background:#234667}
+#cookie-notice button:focus-visible,.privacy-links button:focus-visible,.privacy-inline-button:focus-visible{outline:3px solid #e56732;outline-offset:3px}
+@media(max-width:600px){#cookie-notice{align-items:flex-start;flex-direction:column;gap:12px;padding:15px;bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 20px)}#cookie-notice .cookie-actions{width:100%;justify-content:flex-end}}
