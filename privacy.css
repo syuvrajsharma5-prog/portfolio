@@ -13,3 +13,11 @@
 #cookie-notice button:hover{background:#234667}
 #cookie-notice button:focus-visible,.privacy-links button:focus-visible,.privacy-inline-button:focus-visible{outline:3px solid #e56732;outline-offset:3px}
 @media(max-width:600px){#cookie-notice{align-items:flex-start;flex-direction:column;gap:12px;padding:15px;bottom:max(10px,env(safe-area-inset-bottom));width:calc(100% - 20px)}#cookie-notice .cookie-actions{width:100%;justify-content:flex-end}}
+
+/* Equal-weight, explicit consent choices. */
+#cookie-notice .cookie-actions button{background:#142d49;color:#fff;border-color:#142d49}
+#cookie-notice .cookie-actions button:hover{background:#234667}
+#cookie-notice #cookie-preference-status:not(:empty){margin-top:6px;font-size:12px;font-weight:650}
+#cookie-notice #cookie-preference-status:empty{display:none}
+#cookie-accept[hidden]{display:none}
+@media(max-width:600px){#cookie-notice .cookie-actions{flex-wrap:wrap;justify-content:flex-start}#cookie-notice .cookie-actions button{flex:1;white-space:normal}}
