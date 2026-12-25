@@ -2,33 +2,76 @@
   'use strict';
   const ID = 'G-LJ7YS7VH1S';
   const BASE = 'https://syuvrajsharma5-prog.github.io/portfolio/';
-  const KEY = 'ys_portfolio_analytics_consent_v3';
-  const OLD_KEY = 'ys_portfolio_analytics_consent_v2';
+  const KEY = 'ys_portfolio_analytics_consent_v4';
+  const LEGACY_KEYS = ['ys_portfolio_analytics_consent_v3', 'ys_portfolio_analytics_consent_v2'];
+  const NOTICE_VERSION = '2026-12-25-v4';
   const EXPIRY = 180 * 86400000;
   const COOKIE_PREFIX = 'ysportfolio';
   const isPortfolio = !location.pathname.endsWith('/privacy.html');
   const privacySignal = navigator.globalPrivacyControl === true;
   const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
   let started = false, active = false, openedBy = null, lastPage = '', lastReferrer = '';
-  let tagScript;
+  let tagScript, expiryTimer;
   let scrollMilestones = new Set(), scrollScheduled = false, videoProgress = new WeakMap();
-  function validChoice(key) {
+  function validRecord(key) {
     try {
       const item = JSON.parse(localStorage.getItem(key) || 'null');
       if (item && ['accept','reject'].includes(item.choice) && Number.isFinite(item.time)
-        && Date.now() - item.time >= 0 && Date.now() - item.time < EXPIRY) return item.choice;
+        && Date.now() - item.time >= 0 && Date.now() - item.time < EXPIRY) return item;
     } catch {}
     return null;
   }
-  function readChoice() {
-    if (privacySignal) return 'reject';
-    // A prior rejection is still respected. Prior acceptance did not cover expanded analytics.
-    return validChoice(KEY) || (validChoice(OLD_KEY) === 'reject' ? 'reject' : null);
+  function readRecord() {
+    if (privacySignal) return {choice:'reject'};
+    const saved = validRecord(KEY);
+    if (saved && (saved.choice === 'reject' || saved.version === NOTICE_VERSION)) return saved;
+    // Never carry forward an earlier opt-in to the updated consent-recording practice.
+    for (const key of LEGACY_KEYS) {
+      const prior = validRecord(key);
+      if (prior?.choice === 'reject') return prior;
+    }
+    return null;
   }
-  let choice = readChoice();
-  try { if (validChoice(OLD_KEY) === 'accept') localStorage.removeItem(OLD_KEY); } catch {}
+  let record = readRecord();
+  let choice = record?.choice || null;
+  try {
+    for (const key of LEGACY_KEYS) {
+      if (validRecord(key)?.choice === 'accept') localStorage.removeItem(key);
+    }
+  } catch {}
   function storeChoice(value) {
-    try { localStorage.setItem(KEY, JSON.stringify({choice:value,time:Date.now()})); } catch {}
+    record = {choice:value,time:Date.now(),version:NOTICE_VERSION};
+    try { localStorage.setItem(KEY, JSON.stringify(record)); } catch {}
+  }
+  function consentIsCurrent() {
+    return !!record && record.choice === 'accept' && record.version === NOTICE_VERSION
+      && Number.isFinite(record.time) && Date.now() - record.time >= 0 && Date.now() - record.time < EXPIRY
+      && !privacySignal;
+  }
+  // Receipt uses the existing Analytics pseudonymous identifier, not a new visitor ID.
+  // A receipt is emitted when Analytics initializes or an explicit opt-in is renewed.
+  function sendConsentReceipt() {
+    if (!active || !consentIsCurrent()) return;
+    window.gtag('event','portfolio_consent_receipt',{
+      consent_notice_version:NOTICE_VERSION,
+      consent_granted_at:new Date(record.time).toISOString(),
+      consent_scope:'analytics_only',
+      consent_method:'affirmative_button',
+      page_location:BASE,page_title:'Engineering Portfolio | Yuvraj Sharma',
+      page_referrer:'',send_to:ID
+    });
+  }
+  function scheduleConsentExpiry() {
+    clearTimeout(expiryTimer);
+    if (!consentIsCurrent()) return;
+    // setTimeout has a roughly 25-day maximum; reschedule for longer periods.
+    const remaining = record.time + EXPIRY - Date.now();
+    expiryTimer = setTimeout(() => {
+      if (consentIsCurrent()) { scheduleConsentExpiry(); return; }
+      record = null; choice = null;
+      stopAnalytics();
+      if (!started) showNotice();
+    }, Math.min(remaining + 20, 2147483647));
   }
   function removeAnalyticsCookies() {
     // Only remove cookies belonging to this portfolio's unique prefix.
@@ -55,7 +98,7 @@
     } catch { return ''; }
   }
   function sendPage() {
-    if (!active) return;
+    if (!active || !consentIsCurrent()) return;
     const page = currentPage();
     if (page.page_location === lastPage) return;
     const ref = lastPage || initialReferrer();
@@ -66,7 +109,7 @@
     window.gtag('event','page_view',{...page,page_referrer:ref,send_to:ID});
   }
   function startAnalytics() {
-    if (started || privacySignal || !isPortfolio || choice !== 'accept') return;
+    if (started || !isPortfolio || !consentIsCurrent()) return;
     active = true; started = true;
     window['ga-disable-'+ID] = false;
     window.dataLayer = window.dataLayer || [];
@@ -80,6 +123,7 @@
       allow_google_signals:false,allow_ad_personalization_signals:false});
     window.gtag('config',ID,{send_page_view:false,allow_google_signals:false,
       allow_ad_personalization_signals:false,...page,page_referrer:initialReferrer()});
+    sendConsentReceipt();
     sendPage();
     tagScript = document.createElement('script');
     tagScript.async = true;
@@ -112,9 +156,12 @@
   function choose(value) {
     choice = privacySignal ? 'reject' : value;
     storeChoice(choice);
+    scheduleConsentExpiry();
     notice.hidden = true;
     if (openedBy) openedBy.focus({preventScroll:true});
-    if (choice === 'accept') startAnalytics(); else stopAnalytics();
+    if (choice === 'accept') {
+      if (started) sendConsentReceipt(); else startAnalytics();
+    } else stopAnalytics();
   }
   reject.addEventListener('click',()=>choose('reject'));
   accept.addEventListener('click',()=>choose('accept'));
@@ -125,7 +172,7 @@
   });
   window.addEventListener('hashchange',sendPage);
   function sendEvent(name, params={}) {
-    if (!active) return;
+    if (!active || !consentIsCurrent()) return;
     window.gtag('event',name,{...params,...currentPage(),page_referrer:lastReferrer,send_to:ID});
   }
   // Native enhanced-measurement link tracking is disabled: use fixed categories instead
@@ -202,10 +249,12 @@
   });
   window.addEventListener('storage',event=>{
     if (event.key !== KEY && event.key !== null) return;
-    choice = readChoice();
-    if (choice === 'accept') {notice.hidden=true;startAnalytics();}
+    record = readRecord(); choice = record?.choice || null;
+    scheduleConsentExpiry();
+    if (choice === 'accept') {notice.hidden=true;if (started) sendConsentReceipt(); else startAnalytics();}
     else {stopAnalytics(); if (!choice) showNotice(); else notice.hidden=true;}
   });
+  scheduleConsentExpiry();
   if (choice === 'accept') startAnalytics();
   else {window['ga-disable-'+ID]=true;removeAnalyticsCookies();if (!choice)showNotice();}
 })();
