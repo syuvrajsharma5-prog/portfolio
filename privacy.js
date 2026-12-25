@@ -98,7 +98,7 @@
   const notice = document.createElement('aside');
   notice.id = 'cookie-notice'; notice.hidden = true;
   notice.setAttribute('aria-labelledby','cookie-title');
-  notice.innerHTML = '<div><h2 id="cookie-title">Analytics cookies</h2><p>Optional analytics help me understand project views, scrolls, link and document clicks, video activity, and approximate location and device information. No advertising or tracking without your permission. <a href="privacy.html">Privacy policy</a></p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-reject">Reject analytics</button><button type="button" id="cookie-accept">Accept analytics</button></div>';
+  notice.innerHTML = '<div><h2 id="cookie-title" tabindex="-1">Optional analytics</h2><p>Help me understand which projects visitors find useful. Google Analytics measures traffic, engagement and general geographic and device information. No advertising. <a href="privacy.html">Privacy policy</a></p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-accept">Allow analytics</button><button type="button" id="cookie-reject">Decline analytics</button></div>';
   document.body.appendChild(notice);
   const accept = notice.querySelector('#cookie-accept');
   const reject = notice.querySelector('#cookie-reject');
@@ -120,7 +120,7 @@
   accept.addEventListener('click',()=>choose('accept'));
   document.querySelectorAll('[data-cookie-settings]').forEach(button => {
     button.addEventListener('click',()=>{
-      openedBy=button; showNotice(); reject.focus({preventScroll:true});
+      openedBy=button; showNotice(); notice.querySelector("#cookie-title").focus({preventScroll:true});
     });
   });
   window.addEventListener('hashchange',sendPage);

@@ -21,3 +21,6 @@
 #cookie-notice #cookie-preference-status:empty{display:none}
 #cookie-accept[hidden]{display:none}
 @media(max-width:600px){#cookie-notice .cookie-actions{flex-wrap:wrap;justify-content:flex-start}#cookie-notice .cookie-actions button{flex:1;white-space:normal}}
+
+#cookie-notice .cookie-actions button{min-width:145px;text-align:center}
+@media(max-width:600px){#cookie-notice .cookie-actions button{min-width:0}}
