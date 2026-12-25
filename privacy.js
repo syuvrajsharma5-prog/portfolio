@@ -2,7 +2,8 @@
   'use strict';
   const ID = 'G-LJ7YS7VH1S';
   const BASE = 'https://syuvrajsharma5-prog.github.io/portfolio/';
-  const KEY = 'ys_portfolio_analytics_consent_v2';
+  const KEY = 'ys_portfolio_analytics_consent_v3';
+  const OLD_KEY = 'ys_portfolio_analytics_consent_v2';
   const EXPIRY = 180 * 86400000;
   const COOKIE_PREFIX = 'ysportfolio';
   const isPortfolio = !location.pathname.endsWith('/privacy.html');
@@ -10,16 +11,22 @@
   const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
   let started = false, active = false, openedBy = null, lastPage = '', lastReferrer = '';
   let tagScript;
-  function readChoice() {
-    if (privacySignal) return 'reject';
+  let scrollMilestones = new Set(), scrollScheduled = false, videoProgress = new WeakMap();
+  function validChoice(key) {
     try {
-      const item = JSON.parse(localStorage.getItem(KEY) || 'null');
+      const item = JSON.parse(localStorage.getItem(key) || 'null');
       if (item && ['accept','reject'].includes(item.choice) && Number.isFinite(item.time)
         && Date.now() - item.time >= 0 && Date.now() - item.time < EXPIRY) return item.choice;
     } catch {}
     return null;
   }
+  function readChoice() {
+    if (privacySignal) return 'reject';
+    // A prior rejection is still respected. Prior acceptance did not cover expanded analytics.
+    return validChoice(KEY) || (validChoice(OLD_KEY) === 'reject' ? 'reject' : null);
+  }
   let choice = readChoice();
+  try { if (validChoice(OLD_KEY) === 'accept') localStorage.removeItem(OLD_KEY); } catch {}
   function storeChoice(value) {
     try { localStorage.setItem(KEY, JSON.stringify({choice:value,time:Date.now()})); } catch {}
   }
@@ -53,6 +60,7 @@
     if (page.page_location === lastPage) return;
     const ref = lastPage || initialReferrer();
     lastPage = page.page_location; lastReferrer = ref;
+    scrollMilestones = new Set(); videoProgress = new WeakMap();
     // Fixed page URLs and titles, no arbitrary URL query strings or unrecognized fragments.
     window.gtag('set',{...page,page_referrer:ref});
     window.gtag('event','page_view',{...page,page_referrer:ref,send_to:ID});
@@ -90,7 +98,7 @@
   const notice = document.createElement('aside');
   notice.id = 'cookie-notice'; notice.hidden = true;
   notice.setAttribute('aria-labelledby','cookie-title');
-  notice.innerHTML = '<div><h2 id="cookie-title">Analytics cookies</h2><p>Optional analytics help me understand visits and which projects are viewed. No analytics is loaded without your permission. <a href="privacy.html">Privacy policy</a></p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-reject">Reject analytics</button><button type="button" id="cookie-accept">Accept analytics</button></div>';
+  notice.innerHTML = '<div><h2 id="cookie-title">Analytics cookies</h2><p>Optional analytics help me understand project views, scrolls, link and document clicks, video activity, and approximate location and device information. No advertising or tracking without your permission. <a href="privacy.html">Privacy policy</a></p><p id="cookie-preference-status" role="status"></p></div><div class="cookie-actions"><button type="button" id="cookie-reject">Reject analytics</button><button type="button" id="cookie-accept">Accept analytics</button></div>';
   document.body.appendChild(notice);
   const accept = notice.querySelector('#cookie-accept');
   const reject = notice.querySelector('#cookie-reject');
@@ -116,17 +124,81 @@
     });
   });
   window.addEventListener('hashchange',sendPage);
+  function sendEvent(name, params={}) {
+    if (!active) return;
+    window.gtag('event',name,{...params,...currentPage(),page_referrer:lastReferrer,send_to:ID});
+  }
+  // Native enhanced-measurement link tracking is disabled: use fixed categories instead
+  // of transmitting mailto addresses, teammate profile URLs or query parameters.
   document.addEventListener('click',event=>{
     if (!active) return;
-    const link = event.target.closest?.('a[href]');
+    const target = event.target;
+    if (target.closest?.('button.zoom')) sendEvent('portfolio_image_enlarge');
+    const link = target.closest?.('a[href]');
     if (!link) return;
     let href;
     try { href = new URL(link.href); } catch { return; }
-    if (href.origin !== location.origin) return;
-    let name = href.pathname === '/portfolio/assets/Yuvraj_Sharma_Resume.pdf' ? 'resume' :
+    if (href.protocol === 'mailto:') {sendEvent('portfolio_email_click');return;}
+    if (href.origin !== location.origin) {
+      if (href.hostname === 'www.linkedin.com' || href.hostname === 'linkedin.com') {
+        sendEvent(href.pathname.replace(/\/$/,'') === '/in/yuvraj1868' ? 'portfolio_linkedin_click' : 'portfolio_teammate_link_click',
+          {link_domain:'linkedin.com',outbound:true});
+      }
+      return;
+    }
+    const name = href.pathname === '/portfolio/assets/Yuvraj_Sharma_Resume.pdf' ? 'resume' :
       href.pathname === '/portfolio/assets/engineering-portfolio.pdf' ? 'portfolio_pdf' : null;
-    if (name) window.gtag('event','portfolio_document_click',{document_name:name,
-      ...currentPage(),page_referrer:lastReferrer,send_to:ID});
+    if (name) {
+      sendEvent('portfolio_document_click',{document_name:name});
+      sendEvent(name==='resume'?'portfolio_resume_click':'portfolio_pdf_click');
+    }
+  });
+  // Measure scroll depth per virtual project page, rather than only per full reload.
+  window.addEventListener('scroll',()=>{
+    if (!active || scrollScheduled) return;
+    scrollScheduled = true;
+    requestAnimationFrame(()=>{
+      scrollScheduled = false;
+      if (!active) return;
+      const height = document.documentElement.scrollHeight;
+      if (height <= window.innerHeight+16) return;
+      const reached = Math.min(100,100*(window.scrollY+window.innerHeight)/height);
+      for (const percent of [25,50,75,90]) if (reached>=percent && !scrollMilestones.has(percent)) {
+        scrollMilestones.add(percent);
+        sendEvent('portfolio_scroll_depth',{percent_scrolled:percent});
+      }
+    });
+  }, {passive:true});
+  const allowedVideos = new Set(['Lid hinge motion','Modular compartment movement','Drainage tilt','Exploded assembly']);
+  // These motion clips are local MP4s, not YouTube embeds.
+  document.querySelectorAll('video').forEach(video=>{
+    const title = video.getAttribute('aria-label');
+    if (!allowedVideos.has(title)) return;
+    const params = ()=>({video_title:title,video_provider:'local',
+      video_duration:Number.isFinite(video.duration)?Math.round(video.duration):0,
+      video_current_time:Math.round(video.currentTime||0)});
+    video.addEventListener('play',()=>{
+      if (!active) return;
+      if (!videoProgress.has(video)) {
+        videoProgress.set(video,{milestones:new Set(),completed:false});
+        sendEvent('video_start',{...params(),video_percent:0});
+      }
+    });
+    video.addEventListener('timeupdate',()=>{
+      const state=videoProgress.get(video);
+      if (!active || !state || !Number.isFinite(video.duration) || video.duration<=0) return;
+      const reached=100*video.currentTime/video.duration;
+      for (const percent of [25,50,75]) if (reached>=percent && !state.milestones.has(percent)) {
+        state.milestones.add(percent);
+        sendEvent('video_progress',{...params(),video_percent:percent});
+      }
+    });
+    video.addEventListener('ended',()=>{
+      const state=videoProgress.get(video);
+      if (!active || !state || state.completed) return;
+      state.completed=true;
+      sendEvent('video_complete',{...params(),video_percent:100});
+    });
   });
   window.addEventListener('storage',event=>{
     if (event.key !== KEY && event.key !== null) return;
